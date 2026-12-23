@@ -1,0 +1,44 @@
+name: Recon decomp
+on: workflow_dispatch
+jobs:
+  recon:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clonar decompilacion
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          for r in yannicksuter/mscharged-decomp Jasu14/mscharged-decomp vZylev/mscharged-decomp GoldenPalazzo/mscharged-decomp; do
+            git clone --depth 1 "https://github.com/$r" repo && break
+          done
+          test -d repo/.git
+      - name: Analizar
+        working-directory: repo
+        run: |
+          {
+          echo "Repo: $(git remote get-url origin)"
+          echo "Commit: $(git log -1 --format='%h %ad' --date=short)"
+          echo; echo "== Carpetas (tamano) =="; du -sh */ 2>/dev/null | sort -rh | head -12
+          echo; echo "== Archivos por extension =="
+          find . -path ./.git -prune -o -type f -print | sed -n 's/.*\.\([A-Za-z0-9]*\)$/\1/p' | sort | uniq -c | sort -rn | head -10
+          echo; echo "== Lineas de C/C++ =="
+          find . -path ./.git -prune -o -type f \( -name '*.c' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' \) -print0 | xargs -0 cat | wc -l
+          echo; echo "== Construcciones (lineas / archivos) =="
+          for p in '(^|[^a-z_])asm[ ({]|__asm' '__declspec' '__attribute__' '__typeof__' 'std::' '__ps_|psq_|PSQ' '__cntlzw|__lwbrx|__stwbrx|__lhbrx|__sthbrx|__fres|__frsqrte|__rlwimi|__rlwinm' '\(u32\)[ ]*[&a-zA-Z_]'; do
+            L=$(grep -rE --include='*.c' --include='*.cpp' --include='*.h' --include='*.hpp' --include='*.inc' "$p" . 2>/dev/null | wc -l)
+            F=$(grep -rlE --include='*.c' --include='*.cpp' --include='*.h' --include='*.hpp' --include='*.inc' "$p" . 2>/dev/null | wc -l)
+            echo "$L / $F   $p"
+          done
+          echo; echo "== Tipos de #pragma =="
+          grep -rhoE --include='*.c' --include='*.cpp' --include='*.h' '#pragma [a-z_]+' . 2>/dev/null | sort | uniq -c | sort -rn | head -8
+          echo; echo "== Raices de #include =="
+          grep -rhoE --include='*.c' --include='*.cpp' --include='*.h' '#include [<"][^>"]+' . 2>/dev/null | sed -E 's/#include [<"]//; s#/.*##' | sort | uniq -c | sort -rn | head -12
+          echo; echo "== Menciones de orig/ (necesita archivos del disco?) =="
+          grep -rn -i 'orig/' README.md configure.py 2>/dev/null | head -5
+          } > ../report.txt
+          { echo '## Reconocimiento'; echo '```'; cat ../report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          cat ../report.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: recon-report
+          path: report.txt
