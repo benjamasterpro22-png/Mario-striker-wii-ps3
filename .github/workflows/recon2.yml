@@ -1,0 +1,43 @@
+name: Recon Recharged
+on: workflow_dispatch
+jobs:
+  recon:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clonar Recharged
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          for r in previouslevelgames/recharged marcusramberg/recharged GerasSB/recharged; do
+            git clone --depth 1 "https://github.com/$r" repo && break
+          done
+          test -d repo/.git
+      - name: Analizar
+        working-directory: repo
+        run: |
+          {
+          echo "Repo: $(git remote get-url origin)"; echo "Commit: $(git log -1 --format='%h %ad' --date=short)"
+          echo; echo "== Raiz =="; ls | head -30
+          echo; echo "== Submodulos =="; (cat .gitmodules 2>/dev/null | grep -E 'path|url' | head -12) || true
+          echo; echo "== Lineas de C/C++ por carpeta (nivel 1) =="
+          for d in */; do n=$(find "$d" -type f \( -name '*.c' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' -o -name '*.cc' \) -print0 | xargs -0 cat 2>/dev/null | wc -l); echo "$n $d"; done | sort -rn | head -10
+          echo; echo "== Banderas de compilacion (CMake) =="
+          grep -rnE 'm32|m64|ILP32|strict-aliasing|mode\(SI\)|CMAKE_C_FLAGS|CMAKE_CXX_FLAGS|add_compile_options' CMakeLists.txt cmake 2>/dev/null | head -15
+          echo; echo "== Como usa la decompilacion / el disco =="
+          grep -rniE 'orig|R4Q|disc|\.iso|rvz|nod' CMakeLists.txt README.md docs 2>/dev/null | head -15
+          echo; echo "== Endianness (lineas / archivos) =="
+          grep -rniE --include='*.c' --include='*.cpp' --include='*.h' --include='*.hpp' --include='*.cc' --include='*.inl' 'bswap|byteswap|byte_swap|endian|bigendian|BE32' . 2>/dev/null | wc -l
+          grep -rliE --include='*.c' --include='*.cpp' --include='*.h' --include='*.hpp' --include='*.cc' --include='*.inl' 'bswap|byteswap|byte_swap|endian|bigendian|BE32' . 2>/dev/null | head -8
+          echo; echo "== Punteros 32 bits (lineas / archivos) =="
+          grep -rnE --include='*.c' --include='*.cpp' --include='*.h' --include='*.hpp' --include='*.cc' --include='*.inl' 'uintptr_t|intptr_t|ptr32|PTR32|guest|mem_base|MEM1|MEM2' . 2>/dev/null | wc -l
+          grep -rlE --include='*.c' --include='*.cpp' --include='*.h' --include='*.hpp' --include='*.cc' --include='*.inl' 'uintptr_t|intptr_t|ptr32|PTR32|guest|mem_base|MEM1|MEM2' . 2>/dev/null | head -8
+          echo; echo "== Ensamblador y paired singles =="
+          grep -rnE --include='*.c' --include='*.cpp' --include='*.h' --include='*.hpp' --include='*.cc' --include='*.inl' '(^|[^a-z_])asm[ ({]|__asm|__ps_|psq_' . 2>/dev/null | wc -l
+          echo; echo "== Docs =="; ls docs 2>/dev/null | head -12; ls LICENSE* 2>/dev/null || true
+          } > ../report2.txt
+          { echo '## Reconocimiento 2'; echo '```'; cat ../report2.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          cat ../report2.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: recon2-report
+          path: report2.txt
